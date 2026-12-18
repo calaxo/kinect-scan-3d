@@ -1,0 +1,4 @@
+# Pour le service (serveur.py, kinect.py, balayage.py, diag.py), sur le PC.
+# Les dépendances de la reconstruction (Open3D, OpenCV, SciPy) sont dans reconstruction/Dockerfile.
+numpy
+pillow

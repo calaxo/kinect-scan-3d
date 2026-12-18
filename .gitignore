@@ -1,0 +1,5 @@
+out/
+reference/
+__pycache__/
+scans/
+essais/

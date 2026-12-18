@@ -1,0 +1,179 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0b1016"><title>Reconstruction en direct</title>
+<style>html,body{margin:0;height:100%;background:#0b1016;color:#cfd8e3;font:14px system-ui,sans-serif;overflow:hidden}
+canvas#c{position:absolute;inset:0;width:100%;height:100%}
+#bas{position:absolute;left:0;right:0;bottom:0;padding:10px 14px;background:#0b1016e6;border-top:1px solid #223}
+#frise{width:100%;height:26px;display:block;border-radius:4px}
+#info{position:absolute;left:12px;top:10px;background:#0b1016cc;padding:10px 12px;border-radius:8px;line-height:1.6;width:330px}
+#journal{position:absolute;right:12px;top:10px;background:#0b1016cc;padding:10px 12px;border-radius:8px;line-height:1.5;width:390px;max-height:60%;overflow:hidden;font-size:13px}
+#journal div{border-left:3px solid #456;padding-left:8px;margin:3px 0}
+.retrouve{border-color:#ffb454!important}.perdu,.accel{border-color:#f85149!important}.glissement,.corrige{border-color:#58a6ff!important}
+.l{display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 4px 0 10px}
+#gros{font-size:17px;font-weight:600}
+#modes button{font-size:15px;padding:8px 12px;border-radius:8px;border:1px solid #2b3a4d;background:#18222e;color:#cfd8e3;margin-right:4px}
+#modes button.on{background:#2b5d8a;border-color:#58a6ff;color:#fff}
+#reglages{display:none;position:absolute;right:12px;top:10px;background:#0b1016d9;padding:10px 12px;border-radius:8px;width:330px;font-size:13px;line-height:1.45}
+#reglages .r{display:grid;grid-template-columns:88px 1fr 40px;gap:6px;align-items:center;margin:2px 0}
+#reglages input{width:100%}#reglages button{background:#18222e;color:#cfd8e3;border:1px solid #2b3a4d;border-radius:6px;padding:5px 8px;margin:4px 4px 0 0;font:inherit}
+body.statique #journal,body.statique #frise,body.statique #legende,body.statique #suivrelab{display:none}body.statique #reglages{display:block}
+#alerte{display:none;position:absolute;left:0;right:0;top:38%;text-align:center;font-size:34px;font-weight:800;color:#fff;background:#f85149d9;padding:14px 8px;pointer-events:none}
+#benr{font-size:16px;padding:9px 16px;border-radius:8px;border:1px solid #2b3a4d;background:#18222e;color:#cfd8e3;margin-right:12px}
+canvas#c{touch-action:none}
+#bplein{font-size:16px;padding:9px 16px;border-radius:8px;border:1px solid #2b3a4d;background:#18222e;color:#cfd8e3;margin-right:12px}
+/* téléphone (écran bas ou tactile) : tout pour la vue 3D, le reste en petit sur les bords */
+@media(max-height:560px),(pointer:coarse){
+ #reglages{right:6px;top:6px;width:52%;padding:5px 8px;font-size:11.5px;background:#0b1016b3}#reglages .r{grid-template-columns:62px 1fr 34px}
+ #info{left:6px;top:6px;padding:5px 8px;width:auto;max-width:46%;font-size:12px;line-height:1.35;background:#0b101699}
+ #titre{display:none}#gros{font-size:15px}
+ #journal{right:6px;top:6px;padding:5px 8px;width:44%;max-height:none;font-size:11.5px;line-height:1.3;background:#0b101699}
+ #journal b{display:none}#journal div{margin:1px 0}
+ #bas{padding:4px 8px 6px;background:#0b1016b3;border:0}
+ #frise{height:14px}
+ #legende,#aidesouris{display:none}
+ #benr,#bplein{font-size:15px;padding:8px 14px;margin-right:8px}
+ #alerte{top:30%;font-size:28px;padding:8px}
+}</style></head><body>
+<canvas id="c"></canvas>
+<div id="info"><b id="titre">Reconstruction en direct</b><br><span id="gros">en attente d'un calcul…</span><br><span id="etat"></span></div>
+<div id="alerte">SUIVI PERDU<br><span style="font-size:20px;font-weight:600">reviens sur une zone déjà scannée</span></div>
+<div id="reglages"><b>Ce qui est gardé</b> (la boîte, en mètres depuis la Kinect)<div id="rstats" style="color:#8b98a8"></div>
+<div class="r"><span>Distance min</span><input type="range" id="zmin" min="0.4" max="4" step="0.05"><b id="v_zmin"></b></div>
+<div class="r"><span>Distance max</span><input type="range" id="zmax" min="0.5" max="4.5" step="0.05"><b id="v_zmax"></b></div>
+<div class="r"><span>Gauche</span><input type="range" id="xmin" min="-2" max="0" step="0.05"><b id="v_xmin"></b></div>
+<div class="r"><span>Droite</span><input type="range" id="xmax" min="0" max="2" step="0.05"><b id="v_xmax"></b></div>
+<div class="r"><span>Bas</span><input type="range" id="ymin" min="-2.5" max="0.5" step="0.05"><b id="v_ymin"></b></div>
+<div class="r"><span>Haut</span><input type="range" id="ymax" min="-0.5" max="2.5" step="0.05"><b id="v_ymax"></b></div>
+<div style="margin:6px 0"><button id="bfond" onclick="prendreFond()" style="background:#2b4d2b">📸 Capturer le décor vide</button><span id="v_fond" style="color:#8b98a8"></span><br><span style="color:#8b98a8">Sors du cadre, appuie : ensuite seul ce qui a changé (toi) est gardé, plus aucun meuble.</span></div>
+<div class="r"><span>Inclinaison</span><span><button id="tBas" onclick="incliner(-3)">▼ baisser</button><button id="tHaut" onclick="incliner(3)">▲ monter</button></span><b id="v_tilt"></b></div>
+<button onclick="preset(1.0,2.0)">Personne ~1,5 m</button><button onclick="preset(0.6,1.4)">Objet ~1 m</button>
+<div style="color:#8b98a8;margin-top:4px">Monte « Bas » juste au-dessus du sol. Tourne lentement (≈ 30 s par tour), pieds fixes, bras un peu écartés, plusieurs tours.</div></div>
+<div id="journal"><b>Décisions du calcul</b><div id="lignes" style="border:0;padding:0"></div></div>
+<div id="bas"><canvas id="frise"></canvas>
+<div style="margin-top:6px"><span id="modes"><button id="mPiece" title="Je déplace la Kinect dans la pièce">🏠 Pièce</button><button id="mStat" title="La Kinect reste fixe, je tourne sur moi-même devant elle">🧍 Personne / objet</button></span> <button id="benr">…</button><button id="bplein">⛶ Plein écran</button><label id="suivrelab"><input type="checkbox" id="suivre"> regarder par la caméra</label>
+<span id="legende"><span class="l" style="background:#3fb950"></span>suivie<span class="l" style="background:#ffb454"></span>retrouvée par les repères<span class="l" style="background:#f85149"></span>non placée<span class="l" style="background:#58a6ff"></span>glissement</span>
+<span id="aidesouris" style="margin-left:16px;color:#8b98a8">Z Q S D : se déplacer — Espace / Maj : monter / descendre — clic gauche : tourner — bouton du milieu : déplacer — molette : zoomer</span></div></div>
+<script>
+const dossier=new URLSearchParams(location.search).get('dossier'),suff=dossier?'?dossier='+encodeURIComponent(dossier):'';
+const c=document.getElementById('c'),gl=c.getContext('webgl',{antialias:true});
+function prog(vs,fs){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(p,h)}gl.linkProgram(p);return p}
+const P=prog('attribute vec3 p;attribute vec3 k;uniform mat4 m;uniform float t;varying vec3 v;void main(){gl_Position=m*vec4(p,1.);gl_PointSize=t;v=k;}','precision mediump float;varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}');
+const L=prog('attribute vec3 p;uniform mat4 m;void main(){gl_Position=m*vec4(p,1.);}','precision mediump float;uniform vec3 k;void main(){gl_FragColor=vec4(k,1.);}');
+const bp=gl.createBuffer(),bc=gl.createBuffer(),bt=gl.createBuffer(),bf=gl.createBuffer();
+let np=0,nt=0,D=null,vuImage=-1,az=0.6,el=0.5,dist=7,cible=[0,0,2],centre=false;
+function mul(a,b){const r=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];r[i*4+j]=s}return r}
+function persp(f,a,n,z){const t=1/Math.tan(f/2);return new Float32Array([-t/a,0,0,0,0,t,0,0,0,0,(z+n)/(n-z),-1,0,0,2*z*n/(n-z),0])}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],croix=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],norm=a=>{const l=Math.hypot(...a)||1;return a.map(x=>x/l)};
+function regard(e,c,u){const f=norm(sub(c,e)),s=norm(croix(f,u)),v=croix(s,f);return new Float32Array([s[0],v[0],-f[0],0,s[1],v[1],-f[1],0,s[2],v[2],-f[2],0,-dot(s,e),-dot(v,e),dot(f,e),1])}
+function coin(m,x,y,z){return [m[0]*x+m[1]*y+m[2]*z+m[3],-(m[4]*x+m[5]*y+m[6]*z+m[7]),m[8]*x+m[9]*y+m[10]*z+m[11]]}
+function dessine(){clavier();const w=c.clientWidth*devicePixelRatio,h=c.clientHeight*devicePixelRatio;if(c.width!=w||c.height!=h){c.width=w;c.height=h}
+ gl.viewport(0,0,w,h);gl.clearColor(.043,.063,.086,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);
+ const mc=D&&D.camera;let vue;
+ if(document.getElementById('suivre').checked&&mc){const e=coin(mc,0,0,0);vue=regard(e,coin(mc,0,0,1),sub(coin(mc,0,-1,0),e))}
+ else{const e=[cible[0]+dist*Math.cos(el)*Math.sin(az),cible[1]+dist*Math.sin(el),cible[2]-dist*Math.cos(el)*Math.cos(az)];vue=regard(e,cible,[0,1,0])}
+ const m=mul(persp(1.0,w/h,0.05,60),vue);
+ if(np){gl.useProgram(P);gl.uniformMatrix4fv(gl.getUniformLocation(P,'m'),false,m);gl.uniform1f(gl.getUniformLocation(P,'t'),Math.max(2,3*devicePixelRatio));
+  const a=gl.getAttribLocation(P,'p');gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);
+  const k=gl.getAttribLocation(P,'k');gl.bindBuffer(gl.ARRAY_BUFFER,bc);gl.enableVertexAttribArray(k);gl.vertexAttribPointer(k,3,gl.UNSIGNED_BYTE,true,0,0);
+  gl.drawArrays(gl.POINTS,0,np);gl.disableVertexAttribArray(k)}
+ gl.useProgram(L);gl.uniformMatrix4fv(gl.getUniformLocation(L,'m'),false,m);const a=gl.getAttribLocation(L,'p');gl.enableVertexAttribArray(a);gl.disable(gl.DEPTH_TEST);
+ if(nt>1){gl.bindBuffer(gl.ARRAY_BUFFER,bt);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);gl.uniform3f(gl.getUniformLocation(L,'k'),.35,.65,1);gl.drawArrays(gl.LINE_STRIP,0,nt)}
+ if(statique&&boite){const b=boite,X=[b.xmin,b.xmax],Y=[b.ymin,b.ymax],Z=[b.zmin,b.zmax],v=[];
+  for(const y of Y)for(const z of Z)v.push(X[0],y,z,X[1],y,z);for(const x of X)for(const z of Z)v.push(x,Y[0],z,x,Y[1],z);for(const x of X)for(const y of Y)v.push(x,y,Z[0],x,y,Z[1]);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);gl.uniform3f(gl.getUniformLocation(L,'k'),.3,1,.45);gl.drawArrays(gl.LINES,0,24)}
+ if(!statique&&mc){const o=coin(mc,0,0,0),z=.6,x=z*320/525,y=z*240/525,A=coin(mc,-x,-y,z),B=coin(mc,x,-y,z),C=coin(mc,x,y,z),E=coin(mc,-x,y,z);
+  gl.bindBuffer(gl.ARRAY_BUFFER,bf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([...o,...A,...o,...B,...o,...C,...o,...E,...A,...B,...B,...C,...C,...E,...E,...A]),gl.DYNAMIC_DRAW);gl.vertexAttribPointer(a,3,gl.FLOAT,false,0,0);
+  const bon=D.suivi=='bon';gl.uniform3f(gl.getUniformLocation(L,'k'),bon?.25:.97,bon?.73:.32,bon?.31:.29);gl.drawArrays(gl.LINES,0,16)}
+ requestAnimationFrame(dessine)}
+const fr=document.getElementById('frise'),fx=fr.getContext('2d');
+function frise(){if(!D)return;const w=fr.clientWidth,h=fr.clientHeight||26;fr.width=w;fr.height=h;fx.fillStyle='#18222e';fx.fillRect(0,6,w,h-6);const e=D.etats,T=D.total;
+ for(let x=0;x<w;x++){const a=Math.floor(x*T/w),b=Math.max(a+1,Math.floor((x+1)*T/w));if(a>=e.length)break;let pire=1;for(let i=a;i<b&&i<e.length;i++){if(e[i]=='0'){pire=0;break}if(e[i]=='2')pire=2}
+  fx.fillStyle=pire==0?'#f85149':pire==2?'#ffb454':'#3fb950';fx.fillRect(x,6,1,h-6)}
+ fx.fillStyle='#58a6ff';for(const j of D.journal)if(j[1]=='glissement'||j[1]=='corrige')fx.fillRect(j[0]*w/T,0,2,6);
+ if(D.debut_du_complement){fx.fillStyle='#fff';fx.fillRect(D.debut_du_complement*w/T,0,1,h)}}
+const petit=()=>innerHeight<=560||matchMedia('(pointer:coarse)').matches;
+const temps=i=>{const s=i/30;return Math.floor(s/60)+' min '+String(Math.floor(s%60)).padStart(2,'0')+' s'};
+async function releve(){if(statique){setTimeout(releve,1500);return}try{const r=await fetch('/direct.json'+suff,{cache:'no-store'});if(r.status==404&&enr){D=null;np=0;nt=0;vuImage=-1;document.getElementById('gros').textContent='le calcul démarre (10 secondes)…';document.getElementById('gros').style.color='#ffb454';document.getElementById('etat').textContent='';document.getElementById('lignes').innerHTML=''}if(r.ok){const d=await r.json();if(d.image!==undefined){D=d;
+   document.getElementById('titre').textContent='Reconstruction du scan '+d.titre;
+   document.getElementById('alerte').style.display=(d.en_direct&&!d.fini&&d.suivi!='bon')?'block':'none';
+   document.getElementById('gros').textContent=d.fini?'Terminé':(d.suivi=='bon'?'Suivi bon':'Suivi perdu, recherche des repères');document.getElementById('gros').style.color=d.fini?'#cfd8e3':(d.suivi=='bon'?'#3fb950':'#f85149');
+   const placees=[...d.etats].filter(x=>x!='0').length;
+   document.getElementById('etat').innerHTML='image '+d.image+' / '+d.total+' ('+temps(d.image)+' du scan)<br>'+d.points.toLocaleString('fr')+' points affichés<br>'+placees+' images placées, '+(d.etats.length-placees)+' écartées<br>'+d.images_par_seconde+' images par seconde';
+   document.getElementById('lignes').innerHTML=d.journal.slice(petit()?-3:-14).reverse().map(j=>'<div class="'+j[1]+'"><span style="color:#8b98a8">'+temps(j[0])+'</span> '+j[2]+'</div>').join('')||'<div>rien à signaler pour l’instant</div>';
+   const t=new Float32Array(d.trajet.flat());nt=d.trajet.length;gl.bindBuffer(gl.ARRAY_BUFFER,bt);gl.bufferData(gl.ARRAY_BUFFER,t,gl.DYNAMIC_DRAW);frise();
+   if(d.image!=vuImage){const rb=await fetch('/direct.bin'+suff,{cache:'no-store'});if(rb.ok){const b=await rb.arrayBuffer();if(b.byteLength>=8){const dv=new DataView(b),k=dv.getUint32(0,true);
+     if(b.byteLength==8+k*9){const q=new Int16Array(b,8,k*3),f=new Float32Array(k*3);for(let i=0;i<k*3;i++)f[i]=q[i]/1000;
+      gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.bufferData(gl.ARRAY_BUFFER,f,gl.DYNAMIC_DRAW);gl.bindBuffer(gl.ARRAY_BUFFER,bc);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(b,8+k*6,k*3),gl.DYNAMIC_DRAW);np=k;vuImage=d.image;
+      if(!centre&&k>2000){let s=[0,0,0],nb=0;for(let i=0;i<f.length;i+=150){s[0]+=f[i];s[1]+=f[i+1];s[2]+=f[i+2];nb++}cible=s.map(x=>x/nb);centre=true}}}}}}}}catch(e){}
+ setTimeout(releve,D&&D.fini?4000:1200)}
+// navigation : souris comme dans Fusion 360 (molette = zoom, bouton du milieu = déplacer, Maj + milieu ou clic gauche = tourner),
+// clavier pour se déplacer dans la pièce : Z Q S D, Espace pour monter, Maj pour descendre, Ctrl pour aller 3 fois plus vite ; doigts sur téléphone
+const touches=new Set(),doigts=new Map();let bouton=-1,px=0,py=0,ecartD=0,majuscule=false;c.oncontextmenu=e=>e.preventDefault();c.onmousedown=e=>{if(e.button==1)e.preventDefault()};
+function axes(){const f=[-Math.cos(el)*Math.sin(az),-Math.sin(el),Math.cos(el)*Math.cos(az)],s=norm(croix(f,[0,1,0]));return{dr:[-s[0],0,-s[2]],av:norm([f[0],0,f[2]])}}
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);doigts.set(e.pointerId,[e.clientX,e.clientY]);bouton=e.button;majuscule=e.shiftKey;px=e.clientX;py=e.clientY;ecartD=0};
+const leve=e=>{doigts.delete(e.pointerId);if(!doigts.size)bouton=-1;ecartD=0};c.onpointerup=leve;c.onpointercancel=leve;
+c.onpointermove=e=>{if(!doigts.has(e.pointerId))return;doigts.set(e.pointerId,[e.clientX,e.clientY]);
+ if(doigts.size==2){const[a,b]=[...doigts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(ecartD)dist=Math.max(.3,Math.min(40,dist*ecartD/d));ecartD=d;return}
+ const dx=e.clientX-px,dy=e.clientY-py;px=e.clientX;py=e.clientY;
+ if(bouton==0||(bouton==1&&(majuscule||e.shiftKey))){az-=dx*.006;el=Math.max(-1.5,Math.min(1.5,el+dy*.006))}
+ else{const a=axes(),s=dist*.0015;for(let k=0;k<3;k++)cible[k]-=a.dr[k]*dx*s;cible[1]+=dy*s}};
+addEventListener('keydown',e=>{if(e.target.tagName=='INPUT'||e.target.tagName=='SELECT')return;touches.add(e.code);if(e.code=='Space')e.preventDefault()});
+addEventListener('keyup',e=>touches.delete(e.code));addEventListener('blur',()=>touches.clear());
+let tNav=performance.now();function clavier(){const t=performance.now(),dt=Math.min(.1,(t-tNav)/1000);tNav=t;if(!touches.size)return;
+ const a=axes(),v=Math.max(.8,dist*.6)*dt*(touches.has('ControlLeft')?3:1),va=(code,vec,sg)=>{if(touches.has(code))for(let k=0;k<3;k++)cible[k]+=vec[k]*v*sg};
+ // codes de touches physiques : sur un clavier AZERTY, Z Q S D sont aux places de W A S D
+ va('KeyW',a.av,1);va('KeyS',a.av,-1);va('KeyD',a.dr,1);va('KeyA',a.dr,-1);va('ArrowUp',a.av,1);va('ArrowDown',a.av,-1);
+ if(touches.has('Space'))cible[1]+=v;if(touches.has('ShiftLeft')||touches.has('ShiftRight'))cible[1]-=v}
+// bouton d'enregistrement : lit l'état (sans paramètre, l'adresse ne déclenche rien), et n'agit qu'au clic
+let enr=false;const benr=document.getElementById('benr');
+async function etatEnr(){try{const e=await(await fetch('/api/enregistrer',{cache:'no-store'})).json();enr=!!e.actif;if(e.dossier)dossierEnr=e.dossier.split(/[\\/]/).pop();
+  benr.textContent=compte?'… '+compte+' s':enr?'■ Arrêter ('+Math.round(e.duree_s||0)+' s)':(statique?'● Enregistrer dans 10 s':'● Enregistrer un scan');benr.style.background=enr?'#f85149':'#18222e';
+  if(enr&&e.alerte){document.getElementById('alerte').style.display='block';document.getElementById('alerte').firstChild.textContent='RECULE'}else if(document.getElementById('alerte').firstChild.textContent=='RECULE')document.getElementById('alerte').firstChild.textContent='SUIVI PERDU'}catch(x){}setTimeout(etatEnr,1000)}
+// plein écran : il faut un appui du doigt pour que le navigateur l'accepte ; on bloque aussi l'écran en paysage si possible
+const bplein=document.getElementById('bplein');
+bplein.onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen()}else{await document.documentElement.requestFullscreen({navigationUI:'hide'});try{await screen.orientation.lock('landscape')}catch(x){}}}catch(x){}};
+document.addEventListener('fullscreenchange',()=>{bplein.textContent=document.fullscreenElement?'Quitter le plein écran':'⛶ Plein écran'});
+// l'écran du téléphone ne doit pas s'éteindre pendant le scan (accepté seulement en https par certains navigateurs : sans effet sinon)
+let veille=null;async function reveil(){try{if('wakeLock' in navigator)veille=await navigator.wakeLock.request('screen')}catch(x){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')reveil()});reveil();
+benr.onclick=async()=>{if(compte)return;
+ if(statique&&!enr){compte=10;const t=setInterval(async()=>{bip(compte>0?600:1200);document.getElementById('gros').textContent=compte>0?'Mets-toi en place… '+compte:'C’est parti, tourne doucement';
+   if(compte--<=0){clearInterval(t);compte=0;resultat=null;await fetch('/api/enregistrer?on=1&mode=statique')}},1000);return}
+ benr.disabled=true;vuImage=-1;centre=false;await fetch('/api/enregistrer?on='+(enr?0:1)+(statique&&!enr?'&mode=statique':''));benr.disabled=false;if(statique&&enr)attendreResultat()};etatEnr();
+// ---------- mode « Personne / objet » : la Kinect reste fixe, on tourne devant elle (scan statique) ----------
+let statique=false,boite=null,compte=0,dossierEnr=null,resultat=null,envoi=null;const ids=['zmin','zmax','xmin','xmax','ymin','ymax'];
+function bip(f){try{const ac=new AudioContext(),o=ac.createOscillator();o.frequency.value=f;o.connect(ac.destination);o.start();o.stop(ac.currentTime+.15)}catch(x){}}
+function choisirMode(st){statique=st;document.body.classList.toggle('statique',st);document.getElementById('mStat').classList.toggle('on',st);document.getElementById('mPiece').classList.toggle('on',!st);
+ try{localStorage.setItem('kinect-mode',st?'statique':'piece')}catch(x){}np=0;nt=0;vuImage=-1;centre=false;resultat=null;
+ document.getElementById('titre').textContent=st?'Scan d’une personne ou d’un objet (Kinect fixe)':'Reconstruction en direct';
+ document.getElementById('gros').textContent=st?'Règle la boîte, puis enregistre':'en attente d’un calcul…';document.getElementById('gros').style.color='#cfd8e3';document.getElementById('etat').textContent='';
+ if(st){az=0;el=.2;lireBoite(true)}}
+document.getElementById('mPiece').onclick=()=>choisirMode(false);document.getElementById('mStat').onclick=()=>choisirMode(true);
+async function lireBoite(cadrer){try{const r=await(await fetch('/api/boite',{cache:'no-store'})).json();boite=r;
+  for(const k of ids){const e=document.getElementById(k);if(document.activeElement!==e)e.value=r[k];document.getElementById('v_'+k).textContent=(+r[k]).toFixed(2)}
+  if(r.fond_date&&!document.getElementById('v_fond').textContent.includes('…'))document.getElementById('v_fond').textContent=' ✅ décor capturé à '+r.fond_date;
+  if(consigne===null)document.getElementById('v_tilt').textContent=Math.round(r.inclinaison_deg)+'°';for(const id of['tBas','tHaut'])document.getElementById(id).disabled=enr||!!compte;
+  document.getElementById('rstats').innerHTML=(r.points_dans_la_boite||0).toLocaleString('fr')+' points dans la boîte'+(r.distance_mediane_m?', sujet à '+r.distance_mediane_m.toFixed(2)+' m':'')+' · Kinect inclinée de '+r.inclinaison_deg+'°';
+  if(cadrer){cible=[(r.xmin+r.xmax)/2,(r.ymin+r.ymax)/2,(r.zmin+r.zmax)/2];dist=Math.max(1.5,cible[2]+.8)}}catch(x){}}
+function regler(){clearTimeout(envoi);envoi=setTimeout(()=>fetch('/api/boite?'+ids.map(k=>k+'='+document.getElementById(k).value).join('&')).then(()=>lireBoite(false)),120)}
+for(const k of ids)document.getElementById(k).oninput=()=>{document.getElementById('v_'+k).textContent=(+document.getElementById(k).value).toFixed(2);regler()};
+// moteur de la Kinect : incliner la tête (−27° à +27°), par pas de 3° ; bloqué pendant un enregistrement (la boîte est calée sur l'angle du départ)
+let consigne=null;async function incliner(d){if(enr||compte)return;const a=Math.max(-27,Math.min(27,(consigne??(boite?boite.inclinaison_deg:0))+d));consigne=a;
+ document.getElementById('v_tilt').textContent=a+'°…';try{await fetch('/api/incliner?deg='+a)}catch(x){}setTimeout(()=>{consigne=null;lireBoite(false)},2500)}
+async function prendreFond(){const bt=document.getElementById('bfond');bt.disabled=true;let s=5;const t=setInterval(async()=>{document.getElementById('v_fond').textContent=' sors du cadre… '+s;bip(500);
+  if(s--<=0){clearInterval(t);document.getElementById('v_fond').textContent=' capture…';const r=await(await fetch('/api/fond?prendre=1')).json();bip(1000);document.getElementById('v_fond').textContent=r.fond?' ✅ décor capturé à '+r.fond_date:' échec';bt.disabled=false;lireBoite(false)}},1000)}
+function preset(a,b){fetch('/api/boite?zmin='+a+'&zmax='+b+'&xmin=-0.7&xmax=0.7&ymin=-1.3&ymax=1.2').then(()=>lireBoite(true))}
+function charger(b){if(b.byteLength<8)return;const dv=new DataView(b),k=dv.getUint32(0,true),coul=dv.getUint32(4,true);if(b.byteLength<8+k*6)return;
+ const q=new Int16Array(b,8,k*3),f=new Float32Array(k*3);for(let i=0;i<k*3;i++)f[i]=q[i]/1000;gl.bindBuffer(gl.ARRAY_BUFFER,bp);gl.bufferData(gl.ARRAY_BUFFER,f,gl.DYNAMIC_DRAW);
+ gl.bindBuffer(gl.ARRAY_BUFFER,bc);gl.bufferData(gl.ARRAY_BUFFER,coul&&b.byteLength>=8+k*9?new Uint8Array(b,8+k*6,k*3):new Uint8Array(k*3).fill(200),gl.DYNAMIC_DRAW);np=k}
+// aperçu en direct de ce qui est dans la boîte (tant qu'aucun résultat n'est affiché)
+async function apercu(){if(statique&&!resultat){try{const r=await fetch('/boite.bin',{cache:'no-store'});if(r.ok)charger(await r.arrayBuffer())}catch(x){}}setTimeout(apercu,statique&&!resultat?300:1000)}
+setInterval(()=>{if(statique)lireBoite(false)},800);
+async function attendreResultat(){document.getElementById('gros').textContent='Arrêté : calcul en haute résolution…';const t=setInterval(async()=>{if(!dossierEnr)return;try{
+  const r=await(await fetch('/api/reconstruction?dossier='+dossierEnr,{cache:'no-store'})).json();if(r.mode!=='statique'&&r.etat!=='erreur')return;
+  document.getElementById('etat').innerHTML=r.etat+(r.image?' · image '+r.image+' / '+r.images_total:'')+(r.tours_estimes?' · '+r.tours_estimes+' tours':'')+(r.points_complets?' · '+r.points_complets.toLocaleString('fr')+' points':'');
+  if(r.etat==='terminé'){clearInterval(t);const rb=await fetch('/scan.bin?dossier='+dossierEnr+'&nom=statique',{cache:'no-store'});if(rb.ok){resultat=dossierEnr;charger(await rb.arrayBuffer())}
+   document.getElementById('gros').innerHTML='Résultat affiché <a style="color:#7fc4ff;font-size:13px" target="_blank" href="/rejeu?dossier='+dossierEnr+'&nom=statique">ouvrir dans l’éditeur (PC)</a>';bip(900)}
+  if(r.etat==='erreur'){clearInterval(t);document.getElementById('gros').textContent='Erreur du calcul : '+(r.detail||'')}}catch(x){}},2000)}
+apercu();choisirMode(new URLSearchParams(location.search).get('mode')==='statique'||(!new URLSearchParams(location.search).get('mode')&&(()=>{try{return localStorage.getItem('kinect-mode')==='statique'}catch(x){return false}})()));
+c.onwheel=e=>{e.preventDefault();dist=Math.max(.3,Math.min(40,dist*Math.exp(e.deltaY*.001)))};
+dessine();releve();
+</script></body></html>

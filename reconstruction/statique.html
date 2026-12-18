@@ -1,0 +1,59 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kinect · scan statique</title>
+<style>
+html,body{margin:0;background:#0b1016;color:#cfd8e3;font:15px system-ui,sans-serif}
+.l{max-width:980px;margin:0 auto;padding:10px}
+h1{font-size:19px;margin:6px 0 4px;color:#ffe14d}
+.g{display:flex;gap:12px;flex-wrap:wrap}
+#ap{width:100%;max-width:640px;border-radius:8px;background:#000;display:block}
+.c{flex:1;min-width:280px}
+.r{display:grid;grid-template-columns:110px 1fr 54px;gap:6px;align-items:center;margin:4px 0}
+input[type=range]{width:100%}
+button{background:#18222e;color:#cfd8e3;border:1px solid #2b3a4d;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer;margin:3px 3px 3px 0}
+#go{background:#1f6f3a;border-color:#2f9a52;font-size:18px;padding:14px 22px}
+#stop{background:#8a2323;border-color:#c33;font-size:18px;padding:14px 22px;display:none}
+#etat{font-size:17px;margin:8px 0;min-height:24px}
+.p{color:#8b98a8;font-size:13px;line-height:1.5}
+a{color:#7fc4ff}
+</style></head><body><div class="l">
+<h1>Scan statique : la Kinect ne bouge pas, tu tournes sur toi-même</h1>
+<div class="g">
+<div><img id="ap" alt="aperçu"><div class="p">Éclairé = ce qui sera gardé (dans la boîte, liseré vert). Assombri = effacé (l'appart, le sol).</div></div>
+<div class="c">
+<div id="stats" class="p"></div>
+<div class="r"><span>Distance min</span><input type="range" id="zmin" min="0.4" max="4" step="0.05"><b id="v_zmin"></b></div>
+<div class="r"><span>Distance max</span><input type="range" id="zmax" min="0.5" max="4.5" step="0.05"><b id="v_zmax"></b></div>
+<div class="r"><span>Gauche</span><input type="range" id="xmin" min="-2" max="0" step="0.05"><b id="v_xmin"></b></div>
+<div class="r"><span>Droite</span><input type="range" id="xmax" min="0" max="2" step="0.05"><b id="v_xmax"></b></div>
+<div class="r"><span>Bas</span><input type="range" id="ymin" min="-2.5" max="0.5" step="0.05"><b id="v_ymin"></b></div>
+<div class="r"><span>Haut</span><input type="range" id="ymax" min="-0.5" max="2.5" step="0.05"><b id="v_ymax"></b></div>
+<div class="p">En mètres, depuis la Kinect : distance devant elle, gauche/droite, bas/haut (0 = hauteur de la Kinect). Monte « Bas » juste au-dessus du sol pour l'effacer.</div>
+<button onclick="preset(1.0,2.0)">Personne à ~1,5 m</button><button onclick="preset(0.6,1.4)">Objet proche (~1 m)</button><button onclick="document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()">Plein écran</button>
+<div id="etat"></div>
+<button id="go" onclick="depart()">Enregistrer dans 10 s</button><button id="stop" onclick="arret()">Arrêter</button>
+<div class="p">Tourne <b>lentement</b> (une trentaine de secondes par tour), pieds au même endroit, bras un peu écartés du corps, plusieurs tours. Le calcul se lance tout seul à l'arrêt (toutes les images, cubes de 4 mm).</div>
+<div id="res" class="p"></div>
+</div></div></div>
+<script>
+const ids=['zmin','zmax','xmin','xmax','ymin','ymax'];let envoi=null,dossier=null,compte=null,enr=false;
+async function lire(){const r=await (await fetch('/api/boite',{cache:'no-store'})).json();
+ for(const k of ids){const e=document.getElementById(k);if(document.activeElement!==e)e.value=r[k];document.getElementById('v_'+k).textContent=(+r[k]).toFixed(2)}
+ document.getElementById('stats').innerHTML='<b>'+(r.points_dans_la_boite||0).toLocaleString('fr')+'</b> points dans la boîte'+(r.distance_mediane_m?' · sujet à '+r.distance_mediane_m.toFixed(2)+' m':'')+' · Kinect inclinée de '+r.inclinaison_deg+'°';
+ const e=r.enregistrement||{};enr=!!e.actif;if(e.dossier)dossier=e.dossier.split(/[\\/]/).pop();
+ document.getElementById('go').style.display=enr||compte?'none':'';document.getElementById('stop').style.display=enr?'':'none';
+ if(enr)document.getElementById('etat').innerHTML='🔴 Enregistrement : <b>'+Math.round(e.duree_s)+' s</b>, '+e.images+' images'+(e.perdues?' ('+e.perdues+' perdues)':'')}
+function regler(){clearTimeout(envoi);envoi=setTimeout(()=>{const q=ids.map(k=>k+'='+document.getElementById(k).value).join('&');fetch('/api/boite?'+q)},120)}
+for(const k of ids)document.getElementById(k).oninput=()=>{document.getElementById('v_'+k).textContent=(+document.getElementById(k).value).toFixed(2);regler()};
+function preset(a,b){fetch('/api/boite?zmin='+a+'&zmax='+b+'&xmin=-0.7&xmax=0.7&ymin=-1.3&ymax=1.2')}
+function bip(f){try{const c=new AudioContext(),o=c.createOscillator();o.frequency.value=f;o.connect(c.destination);o.start();o.stop(c.currentTime+0.15)}catch(e){}}
+function depart(){let s=10;document.getElementById('go').style.display='none';compte=setInterval(async()=>{document.getElementById('etat').innerHTML='Mets-toi en place… <b style="font-size:26px">'+s+'</b>';bip(s>0?600:1200);
+ if(s--<=0){clearInterval(compte);compte=null;await fetch('/api/enregistrer?on=1&mode=statique');document.getElementById('res').innerHTML=''}},1000)}
+async function arret(){await fetch('/api/enregistrer?on=0');bip(400);document.getElementById('etat').innerHTML='⏹ Arrêté. Calcul en cours…';suivreCalcul()}
+async function suivreCalcul(){if(!dossier)return;const t=setInterval(async()=>{try{const r=await (await fetch('/api/reconstruction?dossier='+dossier,{cache:'no-store'})).json();
+ if(r.mode!=='statique'&&r.etat!=='erreur'){document.getElementById('res').innerHTML='Calcul en préparation…';return}
+ document.getElementById('res').innerHTML='Calcul : <b>'+r.etat+'</b> '+(r.image?r.image+' / '+r.images_total+' images':'')+(r.tours_estimes?' · '+r.tours_estimes+' tours':'')+(r.points_complets?' · '+r.points_complets.toLocaleString('fr')+' points':'');
+ if(r.etat==='terminé'){clearInterval(t);document.getElementById('res').innerHTML+='<br><a href="/rejeu?dossier='+dossier+'&nom=statique" target="_blank">Ouvrir le résultat en 3D</a> (sur le PC ; les modes Solide arrivent quelques minutes plus tard, F5)'}
+ if(r.etat==='erreur')clearInterval(t)}catch(e){}},2000)}
+const ap=document.getElementById('ap');function image(){const i=new Image();i.onload=()=>{ap.src=i.src;setTimeout(image,200)};i.onerror=()=>setTimeout(image,1000);i.src='/api/apercu.png?'+Date.now()}
+image();lire();setInterval(lire,700);
+</script></body></html>
